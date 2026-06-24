@@ -1,6 +1,7 @@
 # coding=utf-8
 from .translators import translate_js, DEFAULT_HEADER
-from .es6 import js6_to_js5
+from .translators.translator import _prepare_js_source
+from .event_loop import drain_event_loop
 import sys
 import time
 import json
@@ -11,8 +12,10 @@ import codecs
 
 __all__ = [
     'EvalJs', 'translate_js', 'import_js', 'eval_js', 'translate_file',
-    'eval_js6', 'translate_js6', 'run_file', 'disable_pyimport',
-    'get_file_contents', 'write_file_contents'
+    'eval_js6', 'translate_js6', 'eval_js7', 'translate_js7', 'eval_js8',
+    'translate_js8', 'eval_js_async', 'translate_js_async', 'drain_event_loop',
+    'run_file', 'disable_pyimport', 'get_file_contents',
+    'write_file_contents'
 ]
 DEBUG = False
 
@@ -57,10 +60,14 @@ def write_file_contents(path_or_file, contents):
             f.write(contents)
 
 
-def translate_file(input_path, output_path):
+def translate_file(input_path, output_path, es6=False, es7=False, es8=False):
     '''
     Translates input JS file to python and saves the it to the output path.
     It appends some convenience code at the end so that it is easy to import JS objects.
+
+    es6: False, True, or 'auto' — transpile ES6 via Babel before translation.
+    es7: False, True, or 'auto' — enable ES2016 features (e.g. **).
+    es8: False, True, or 'auto' — enable ES2017 features (e.g. trailing commas).
 
     For example we have a file 'example.js' with:   var a = function(x) {return x}
     translate_file('example.js', 'example.py')
@@ -72,7 +79,7 @@ def translate_file(input_path, output_path):
     '''
     js = get_file_contents(input_path)
 
-    py_code = translate_js(js)
+    py_code = translate_js(js, es6=es6, es7=es7, es8=es8)
     lib_name = os.path.basename(output_path).split('.')[0]
     head = '__all__ = [%s]\n\n# Don\'t look below, you will not understand this Python code :) I don\'t.\n\n' % repr(
         lib_name)
@@ -92,10 +99,15 @@ def run_file(path_or_file, context=None):
     return eval_value, context
 
 
-def eval_js(js):
+def eval_js(js, es6=False, es7=False, es8=False, async_js='auto'):
     """Just like javascript eval. Translates javascript to python,
        executes and returns python object.
        js is javascript source code
+
+       es6: False, True, or 'auto' — see translate_js.
+       es7: False, True, or 'auto' — enable ES2016 features (e.g. **).
+       es8: False, True, or 'auto' — enable ES2017 features (e.g. trailing commas).
+       async_js: False, True, or 'auto' — downlevel async/await to Promises.
 
        EXAMPLE:
         >>> import js2py
@@ -112,17 +124,47 @@ def eval_js(js):
        If you really want to convert object to python dict you can use to_dict method.
        """
     e = EvalJs()
-    return e.eval(js)
+    return e.eval(js, es6=es6, es7=es7, es8=es8, async_js=async_js)
 
 
 def eval_js6(js):
     """Just like eval_js but with experimental support for js6 via babel."""
-    return eval_js(js6_to_js5(js))
+    return eval_js(_prepare_js_source(js, es6=True))
 
 
 def translate_js6(js):
     """Just like translate_js but with experimental support for js6 via babel."""
-    return translate_js(js6_to_js5(js))
+    return translate_js(_prepare_js_source(js, es6=True))
+
+
+def eval_js7(js):
+    """Like eval_js with ES7 (ES2016) support enabled."""
+    return eval_js(js, es7=True)
+
+
+def translate_js7(js):
+    """Like translate_js with ES7 (ES2016) support enabled."""
+    return translate_js(js, es7=True)
+
+
+def eval_js8(js):
+    """Like eval_js with ES8 (ES2017) support enabled."""
+    return eval_js(js, es8=True)
+
+
+def translate_js8(js):
+    """Like translate_js with ES8 (ES2017) support enabled."""
+    return translate_js(js, es8=True)
+
+
+def eval_js_async(js):
+    """Like eval_js with async/await support enabled."""
+    return eval_js(js, async_js=True)
+
+
+def translate_js_async(js):
+    """Like translate_js with async/await support enabled."""
+    return translate_js(js, async_js=True)
 
 
 class EvalJs(object):
@@ -171,8 +213,14 @@ class EvalJs(object):
         for k, v in six.iteritems(context):
             setattr(self._var, k, v)
 
-    def execute(self, js=None, use_compilation_plan=False):
+    def execute(self, js=None, use_compilation_plan=False, es6=False, es7=False,
+                es8=False, async_js=False):
         """executes javascript js in current context
+
+        es6: False, True, or 'auto' — transpile ES6 via Babel before translation.
+        es7: False, True, or 'auto' — enable ES2016 features (e.g. **).
+        es8: False, True, or 'auto' — enable ES2017 features (e.g. trailing commas).
+        async_js: False, True, or 'auto' — downlevel async/await to Promises.
 
         During initial execute() the converted js is cached for re-use. That means next time you
         run the same javascript snippet you save many instructions needed to parse and convert the
@@ -188,20 +236,30 @@ class EvalJs(object):
             cache = self.__dict__['cache']
         except KeyError:
             cache = self.__dict__['cache'] = {}
-        hashkey = hashlib.md5(js.encode('utf-8')).digest()
+        cache_key = (hashlib.md5(js.encode('utf-8')).digest(), es6, es7, es8,
+                     async_js)
         try:
-            compiled = cache[hashkey]
+            compiled = cache[cache_key]
         except KeyError:
             code = translate_js(
-                js, '', use_compilation_plan=use_compilation_plan)
-            compiled = cache[hashkey] = compile(code, '<EvalJS snippet>',
+                js, '', use_compilation_plan=use_compilation_plan, es6=es6,
+                es7=es7, es8=es8, async_js=async_js)
+            compiled = cache[cache_key] = compile(code, '<EvalJS snippet>',
                                                 'exec')
         exec (compiled, self._context)
+        drain_event_loop()
 
-    def eval(self, expression, use_compilation_plan=False):
+    def drain(self, timeout=None):
+        """Run pending Promise microtasks and due timers."""
+        drain_event_loop(timeout=timeout)
+
+    def eval(self, expression, use_compilation_plan=False, es6=False, es7=False,
+             es8=False, async_js=False):
         """evaluates expression in current context and returns its value"""
+        expression = _prepare_js_source(expression, es6, es7, es8, async_js)
         code = 'PyJsEvalResult = eval(%s)' % json.dumps(expression)
-        self.execute(code, use_compilation_plan=use_compilation_plan)
+        self.execute(code, use_compilation_plan=use_compilation_plan,
+                     es6=es6, es7=es7, es8=es8, async_js=async_js)
         return self['PyJsEvalResult']
 
     def execute_debug(self, js):
@@ -219,7 +277,7 @@ class EvalJs(object):
             with open(filename, "r") as f:
                 pyCode = compile(f.read(), filename, 'exec')
                 exec(pyCode, self._context)
-                
+                drain_event_loop()
         except Exception as err:
             raise err
         finally:
