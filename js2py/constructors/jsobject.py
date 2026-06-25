@@ -145,6 +145,85 @@ class ObjectMethods:
             raise MakeError('TypeError', 'Object.keys called on non-object')
         return [e for e, d in six.iteritems(obj.own) if d.get('enumerable')]
 
+    def values(obj):
+        if not obj.is_object():
+            raise MakeError('TypeError', 'Object.values called on non-object')
+        return [obj.get(k) for k, d in six.iteritems(obj.own)
+                if d.get('enumerable')]
+
+    def entries(obj):
+        if not obj.is_object():
+            raise MakeError('TypeError', 'Object.entries called on non-object')
+        return [[Js(k), obj.get(k)] for k, d in six.iteritems(obj.own)
+                if d.get('enumerable')]
+
+    def assign(target):
+        if not target.is_object():
+            raise MakeError('TypeError', 'Object.assign target must be an object')
+        obj = target.to_object()
+        for i in range(1, len(arguments)):
+            src = arguments[i]
+            if src.is_null() or src.is_undefined():
+                continue
+            src_obj = src.to_object()
+            for name, desc in six.iteritems(src_obj.own):
+                if desc.get('enumerable'):
+                    obj.put(name, src_obj.get(name))
+        return obj
+
+    def fromEntries(iterable):
+        obj = PyJsObject(prototype=ObjectPrototype)
+        items = iterable.to_object()
+        length = items.get('length')
+        if length.TYPE == 'Number':
+            count = length.to_uint32()
+            for i in range(count):
+                entry = items.get(str(i))
+                if entry.TYPE != 'Object':
+                    raise MakeError('TypeError', 'Invalid entry in fromEntries')
+                key = entry.get('0')
+                val = entry.get('1')
+                obj.put(key.to_string().value, val)
+            return obj
+        raise MakeError('TypeError', 'Object.fromEntries requires an iterable')
+
+    def hasOwn(obj, prop):
+        if not obj.is_object():
+            raise MakeError('TypeError', 'Object.hasOwn called on non-object')
+        return prop.to_string().value in obj.own
+
+    def getOwnPropertyDescriptors(obj):
+        if not obj.is_object():
+            raise MakeError('TypeError',
+                            'Object.getOwnPropertyDescriptors called on non-object')
+        result = PyJsObject(prototype=ObjectPrototype)
+        for name, desc in six.iteritems(obj.own):
+            desc_obj = PyJsObject(prototype=ObjectPrototype)
+            for key, val in six.iteritems(desc):
+                desc_obj.put(key, val)
+            result.put(name, desc_obj)
+        return result
+
+    def groupBy(items, callbackfn):
+        if not callbackfn.is_callable():
+            raise MakeError('TypeError', 'callbackfn must be a function')
+        items_obj = items.to_object()
+        length_val = items_obj.get('length')
+        if length_val.TYPE != 'Number':
+            raise MakeError('TypeError', 'Object.groupBy requires an iterable')
+        length = length_val.to_uint32()
+        groups = {}
+        for k in range(length):
+            if items_obj.has_property(str(k)):
+                value = items_obj.get(str(k))
+                key = callbackfn.call(undefined, (value, Js(k), items_obj))
+                key_str = key.to_string().value
+                groups.setdefault(key_str, []).append(value)
+        result = PyJsObject(prototype=null)
+        for key_str, values in six.iteritems(groups):
+            result.put(key_str, PyJsArray(values, ArrayPrototype))
+        return result
+
 
 # add methods attached to Object constructor
 fill_prototype(Object, ObjectMethods, default_attrs)

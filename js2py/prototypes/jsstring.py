@@ -201,6 +201,57 @@ class StringPrototype:
         res += s[span[1]:]
         return res
 
+    def replaceAll(searchValue, replaceValue):
+        this.cok()
+        string = this.to_string()
+        s = string.value
+        if not replaceValue.is_callable():
+            replaceValue = replaceValue.to_string().value
+            func = False
+        else:
+            func = True
+        if searchValue.Class == 'RegExp':
+            if not searchValue.glob:
+                raise this.MakeError(
+                    'TypeError',
+                    'replaceAll must be called with a global RegExp')
+            res = ''
+            last = 0
+            for e in re.finditer(searchValue.pat, s):
+                res += s[last:e.span()[0]]
+                if func:
+                    args = (e.group(), ) + e.groups() + (e.span()[1], string)
+                    args = map(this.Js, args)
+                    res += replaceValue(*args).to_string().value
+                else:
+                    res += replacement_template(replaceValue, s, e.span(),
+                                                e.groups())
+                last = e.span()[1]
+            res += s[last:]
+            return this.Js(res)
+        match = searchValue.to_string().value
+        if not match:
+            raise this.MakeError(
+                'TypeError', 'replaceAll must not replace with empty string')
+        if func:
+            res = ''
+            last = 0
+            ind = 0
+            while True:
+                pos = s.find(match, last)
+                if pos == -1:
+                    break
+                span = (pos, pos + len(match))
+                res += s[last:span[0]]
+                args = (match, ) + () + (span[1], string)
+                args = tuple(this.Js(x) for x in args)
+                res += replaceValue(*args).to_string().value
+                last = span[1]
+                ind += 1
+            res += s[last:]
+            return this.Js(res)
+        return this.Js(s.replace(match, replaceValue))
+
     def search(regexp):
         this.cok()
         string = this.to_string()
@@ -298,6 +349,114 @@ class StringPrototype:
     def trim():
         this.cok()
         return this.Js(this.to_string().value.strip(WHITE))
+
+    def trimStart():
+        this.cok()
+        s = this.to_string().value
+        i = 0
+        while i < len(s) and s[i] in WHITE:
+            i += 1
+        return this.Js(s[i:])
+
+    def trimEnd():
+        this.cok()
+        s = this.to_string().value
+        i = len(s)
+        while i > 0 and s[i - 1] in WHITE:
+            i -= 1
+        return this.Js(s[:i])
+
+    def trimLeft():
+        return this.callprop('trimStart')
+
+    def trimRight():
+        return this.callprop('trimEnd')
+
+    def padStart(maxLength):
+        this.cok()
+        s = this.to_string().value
+        target = maxLength.to_int()
+        fill = ' '
+        if len(arguments) > 1 and not arguments[1].is_undefined():
+            fill = arguments[1].to_string().value
+            if not fill:
+                fill = ' '
+        if len(s) >= target:
+            return this.Js(s)
+        pad_len = target - len(s)
+        repeated = (fill * ((pad_len // len(fill)) + 1))[:pad_len]
+        return this.Js(repeated + s)
+
+    def padEnd(maxLength):
+        this.cok()
+        s = this.to_string().value
+        target = maxLength.to_int()
+        fill = ' '
+        if len(arguments) > 1 and not arguments[1].is_undefined():
+            fill = arguments[1].to_string().value
+            if not fill:
+                fill = ' '
+        if len(s) >= target:
+            return this.Js(s)
+        pad_len = target - len(s)
+        repeated = (fill * ((pad_len // len(fill)) + 1))[:pad_len]
+        return this.Js(s + repeated)
+
+    def isWellFormed():
+        this.cok()
+        s = this.to_string().value
+        i = 0
+        n = len(s)
+        while i < n:
+            c = ord(s[i])
+            if 0xD800 <= c <= 0xDBFF:
+                if i + 1 >= n:
+                    return False
+                c2 = ord(s[i + 1])
+                if not (0xDC00 <= c2 <= 0xDFFF):
+                    return False
+                i += 2
+            elif 0xDC00 <= c <= 0xDFFF:
+                return False
+            else:
+                i += 1
+        return True
+
+    def toWellFormed():
+        this.cok()
+        s = this.to_string().value
+        out = []
+        i = 0
+        n = len(s)
+        while i < n:
+            c = ord(s[i])
+            if 0xD800 <= c <= 0xDBFF:
+                if i + 1 < n:
+                    c2 = ord(s[i + 1])
+                    if 0xDC00 <= c2 <= 0xDFFF:
+                        out.append(s[i:i + 2])
+                        i += 2
+                        continue
+                out.append('\uFFFD')
+                i += 1
+            elif 0xDC00 <= c <= 0xDFFF:
+                out.append('\uFFFD')
+                i += 1
+            else:
+                out.append(s[i])
+                i += 1
+        return this.Js(''.join(out))
+
+    def at(index):
+        this.cok()
+        s = this.to_string().value
+        length = len(s)
+        k = index.to_int()
+        if k < 0:
+            k = length + k
+        if k < 0 or k >= length:
+            return this.undefined
+        return this.Js(s[k])
 
 
 def SplitMatch(s, q, R):

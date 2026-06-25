@@ -8,6 +8,8 @@ from .constructors.jsnumber import Number
 from .constructors.jsboolean import Boolean
 from .constructors.jsregexp import RegExp
 from .constructors.jsarray import Array
+from .constructors.jsiterator import Iterator
+from .constructors.jspromise import Promise
 from .constructors.jsarraybuffer import ArrayBuffer
 from .constructors.jsint8array import Int8Array
 from .constructors.jsuint8array import Uint8Array
@@ -50,6 +52,8 @@ builtins = (
     'Object',
     'Function',
     'Array',
+    'Iterator',
+    'Promise',
     'Int8Array',
     'Uint8Array',
     'Uint8ClampedArray',
@@ -88,6 +92,8 @@ def set_global_object(obj):
     # also add window and set it to be a global object for compatibility
     obj.register('window')
     obj.put('window', this)
+    obj.register('globalThis')
+    obj.put('globalThis', this)
 
 
 scope = dict(zip(builtins, [globals()[e] for e in builtins]))

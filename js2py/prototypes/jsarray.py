@@ -304,6 +304,27 @@ class ArrayPrototype:
             k -= 1
         return -1
 
+    def includes(searchElement):
+        array = this.to_object()
+        arr_len = array.get('length').to_uint32()
+        if len(arguments) > 1:
+            fromIndex = arguments[1].to_int()
+        else:
+            fromIndex = 0
+        k = fromIndex
+        if k < 0:
+            k = arr_len + k
+            if k < 0:
+                k = 0
+        while k < arr_len:
+            if array.has_property(str(k)):
+                elementK = array.get(str(k))
+                if (searchElement.is_nan() and elementK.is_nan()) or (
+                        searchElement.strict_equality_comparison(elementK).value):
+                    return True
+            k += 1
+        return False
+
     def every(callbackfn):
         array = this.to_object()
         arr_len = array.get('length').to_uint32()
@@ -389,6 +410,38 @@ class ArrayPrototype:
             k += 1
         return res  # converted to js array automatically
 
+    def findLast(callbackfn):
+        array = this.to_object()
+        arr_len = array.get('length').to_uint32()
+        if not callbackfn.is_callable():
+            raise this.MakeError('TypeError', 'callbackfn must be a function')
+        T = arguments[1] if len(arguments) > 1 else this.undefined
+        k = arr_len - 1
+        while k >= 0:
+            if array.has_property(str(k)):
+                kValue = array.get(str(k))
+                if callbackfn.call(
+                        T, (kValue, this.Js(k), array)).to_boolean().value:
+                    return kValue
+            k -= 1
+        return this.undefined
+
+    def findLastIndex(callbackfn):
+        array = this.to_object()
+        arr_len = array.get('length').to_uint32()
+        if not callbackfn.is_callable():
+            raise this.MakeError('TypeError', 'callbackfn must be a function')
+        T = arguments[1] if len(arguments) > 1 else this.undefined
+        k = arr_len - 1
+        while k >= 0:
+            if array.has_property(str(k)):
+                kValue = array.get(str(k))
+                if callbackfn.call(
+                        T, (kValue, this.Js(k), array)).to_boolean().value:
+                    return k
+            k -= 1
+        return -1
+
     def reduce(callbackfn):
         array = this.to_object()
         arr_len = array.get('length').to_uint32()
@@ -446,6 +499,51 @@ class ArrayPrototype:
                     this.undefined, (accumulator, kValue, this.Js(k), array))
             k -= 1
         return accumulator
+
+    def flat(depth):
+        array = this.to_object()
+        depth_num = 1 if depth.is_undefined() else depth.to_int()
+        if depth_num < 0:
+            depth_num = 0
+        result = this.Js([])
+        n = [0]
+
+        def flatten(source, current_depth):
+            length = source.get('length').to_uint32()
+            for i in xrange(length):
+                key = str(i)
+                if not source.has_property(key):
+                    continue
+                element = source.get(key)
+                if current_depth > 0 and element.Class == 'Array':
+                    flatten(element, current_depth - 1)
+                else:
+                    result.put(str(n[0]), element)
+                    n[0] += 1
+
+        flatten(array, depth_num)
+        result.put('length', this.Js(n[0]))
+        return result
+
+    def flatMap(callbackfn):
+        if not callbackfn.is_callable():
+            raise this.MakeError('TypeError', 'callbackfn must be a function')
+        mapped = this.callprop('map', callbackfn,
+                               arguments[1] if len(arguments) > 1 else this.undefined)
+        return mapped.callprop('flat', this.Js(1))
+
+    def at(index):
+        array = this.to_object()
+        length = array.get('length').to_uint32()
+        k = index.to_int()
+        if k < 0:
+            k = length + k
+        if k < 0 or k >= length:
+            return this.undefined
+        key = str(k)
+        if not array.has_property(key):
+            return this.undefined
+        return array.get(key)
 
 
 def sort_compare(a, b, comp):
