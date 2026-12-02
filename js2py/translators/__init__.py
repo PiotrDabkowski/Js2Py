@@ -19,13 +19,14 @@
 #  OR THE USE OR OTHER DEALINGS IN THE SOFTWARE
 
 __all__ = [
-    'PyJsParser', 'Node', 'WrappingNode', 'node_to_dict', 'parse',
-    'translate_js', 'translate', 'syntax_tree_translate', 'DEFAULT_HEADER'
+    'PyJsParser', 'parse', 'translate_js', 'translate',
+    'syntax_tree_translate', 'DEFAULT_HEADER'
 ]
 __author__ = 'Piotr Dabkowski'
 __version__ = '2.2.0'
 from pyjsparser import PyJsParser
 from .translator import translate_js, trasnlate, syntax_tree_translate, DEFAULT_HEADER
+translate = trasnlate
 
 
 def parse(javascript_code):
