@@ -80,7 +80,16 @@ class MathFunctions:
         a = x.to_number().value
         if a != a:  # it must be a nan
             return NaN
-        return round(a)
+        if math.isinf(a):
+            return Infinity if a > 0 else -Infinity
+        if a == 0.0:
+            return a
+        if -0.5 <= a < 0:
+            return -0.0
+        fl = math.floor(a)
+        if a - fl >= 0.5:
+            return fl + 1
+        return fl
 
     def sin(x):
         a = x.to_number().value
