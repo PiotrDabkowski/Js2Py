@@ -185,6 +185,8 @@ def Js(val, Clamped=False):
         return temp
     elif isinstance(val, (list, tuple)):  #Convert to array
         return PyJsArray(val, ArrayPrototype)
+    elif isinstance(val, (bytearray, bytes)):
+        return PyJsArrayBuffer(val, ArrayBufferPrototype)
     # convert to typedarray
     elif isinstance(val, JsObjectWrapper):
         return val.__dict__['_obj']
@@ -1277,6 +1279,8 @@ class PyObjectWrapper(PyJs):
     def get(self, prop):
         if not isinstance(prop, basestring):
             prop = prop.to_string().value
+        if prop.startswith('__'):
+            return undefined
         try:
             if prop.isdigit():
                 return py_wrap(self.obj[int(prop)])
@@ -1287,6 +1291,8 @@ class PyObjectWrapper(PyJs):
     def put(self, prop, val, op=None, throw=False):
         if not isinstance(prop, basestring):
             prop = prop.to_string().value
+        if prop.startswith('__'):
+            raise MakeError('TypeError', 'Access to dunder attributes is not allowed')
         try:
             if isinstance(op, bool):
                 raise ValueError("Op must be a string")
@@ -1320,6 +1326,8 @@ class PyObjectWrapper(PyJs):
     def delete(self, prop):
         if not isinstance(prop, basestring):
             prop = prop.to_string().value
+        if prop.startswith('__'):
+            return false
         try:
             if prop.isdigit():
                 del self.obj[int(prop)]
@@ -1342,7 +1350,7 @@ class PyObjectWrapper(PyJs):
 def py_wrap(py):
     if isinstance(py, (FunctionType, BuiltinFunctionType, MethodType,
                        BuiltinMethodType, dict, int, str, bool, float, list,
-                       tuple, long, basestring)) or py is None:
+                       tuple, long, basestring, bytearray, bytes)) or py is None:
         return HJs(py)
     return PyObjectWrapper(py)
 
