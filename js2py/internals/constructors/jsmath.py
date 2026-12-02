@@ -80,9 +80,16 @@ class MathFunctions:
     def round(this, args):
         x = get_arg(args, 0)
         a = to_number(x)
-        if not is_finite(x):
-            return x
-        return float(round(a))
+        if not is_finite(a):
+            return a
+        if a == 0.0:
+            return a
+        if -0.5 <= a < 0:
+            return -0.0
+        fl = math.floor(a)
+        if a - fl >= 0.5:
+            return float(fl + 1)
+        return float(fl)
 
     def sin(this, args):
         x = get_arg(args, 0)
