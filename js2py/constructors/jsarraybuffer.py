@@ -16,9 +16,8 @@ def ArrayBuffer():
         length = a.to_uint32()
         if length != a.value:
             raise MakeError('RangeError', 'Invalid array length')
-        temp = Js(bytearray([0] * length))
-        return temp
-    return Js(bytearray([0]))
+        return PyJsArrayBuffer([0] * length, ArrayBufferPrototype)
+    return PyJsArrayBuffer([0], ArrayBufferPrototype)
 
 
 ArrayBuffer.create = ArrayBuffer
